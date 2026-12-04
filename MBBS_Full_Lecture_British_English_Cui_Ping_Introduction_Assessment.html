@@ -123,5 +123,137 @@ $("wordSearch").addEventListener("input",renderNotebook);
 $("wordFilter").addEventListener("change",renderNotebook);
 renderNotebook();
 
+
+// --- Speaking assessment: wired Start / Stop / Clear controls ---
+let speechRecognition = null;
+let finalTranscript = "";
+let recognitionActive = false;
+
+function assessmentStatus(message) {
+  $("assessmentStatus").textContent = message;
+}
+function normaliseWords(text) {
+  return (text.toLowerCase().match(/[a-z]+(?:'[a-z]+)?/g) || []);
+}
+function renderAssessmentResult(transcript) {
+  const target = $("assessmentTarget").value.trim();
+  const heard = transcript.trim();
+  $("heardText").textContent = heard || "No speech was recognised.";
+  const targetWords = normaliseWords(target);
+  const heardWords = normaliseWords(heard);
+  const heardSet = new Set(heardWords);
+  const matched = targetWords.filter(w => heardSet.has(w)).length;
+  const score = targetWords.length ? Math.round(matched / targetWords.length * 100) : 0;
+  $("matchScore").textContent = targetWords.length ? score + "%" : "Not available";
+  $("matchBar").style.width = score + "%";
+  $("wordFeedback").innerHTML = targetWords.map(w =>
+    `<span style="color:${heardSet.has(w) ? "#16834b" : "#c0392b"};margin-right:5px">${w}</span>`
+  ).join("");
+  $("assessmentAdvice").textContent =
+    score >= 85 ? "Good text match. Repeat once more and focus on clear word stress and natural rhythm." :
+    score >= 60 ? "A fair attempt. Practise the missed words slowly, then repeat the full passage." :
+    "Try again in a quiet place. Speak clearly at a natural pace and check that the correct microphone is selected.";
+  $("assessmentResults").classList.remove("hidden");
+}
+function stopAssessmentUI() {
+  recognitionActive = false;
+  $("startAssessment").disabled = false;
+  $("stopAssessment").disabled = true;
+}
+$("useCurrent").addEventListener("click", () => {
+  const b = blocks[cur];
+  if (!b) {
+    assessmentStatus("Please select a lecture paragraph first.");
+    return;
+  }
+  $("assessmentTarget").value = b.text;
+  assessmentStatus("Current lecture paragraph loaded. Press Start speaking when ready.");
+});
+$("clearAssessment").addEventListener("click", () => {
+  finalTranscript = "";
+  $("heardText").textContent = "";
+  $("matchScore").textContent = "";
+  $("matchBar").style.width = "0%";
+  $("wordFeedback").textContent = "";
+  $("assessmentAdvice").textContent = "";
+  $("assessmentResults").classList.add("hidden");
+  assessmentStatus("Results cleared. Choose a passage and start again.");
+});
+$("startAssessment").addEventListener("click", () => {
+  const target = $("assessmentTarget").value.trim();
+  if (!target) {
+    assessmentStatus("First choose a lecture paragraph or paste the text you want to practise.");
+    $("assessmentTarget").focus();
+    return;
+  }
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    assessmentStatus("Speech recognition is not supported by this browser. Please use the latest Google Chrome on this HTTPS page.");
+    return;
+  }
+  if (!window.isSecureContext) {
+    assessmentStatus("Microphone speech recognition requires a secure HTTPS page. Please open the GitHub Pages HTTPS address.");
+    return;
+  }
+  try {
+    if (speechRecognition && recognitionActive) speechRecognition.stop();
+    speechRecognition = new Recognition();
+    speechRecognition.lang = $("assessmentLocale").value || "en-GB";
+    speechRecognition.continuous = true;
+    speechRecognition.interimResults = true;
+    speechRecognition.maxAlternatives = 1;
+    finalTranscript = "";
+    $("assessmentResults").classList.add("hidden");
+    $("startAssessment").disabled = true;
+    $("stopAssessment").disabled = false;
+    assessmentStatus("Starting microphone… If asked, allow microphone access for this website.");
+    speechRecognition.onstart = () => {
+      recognitionActive = true;
+      assessmentStatus("Listening… Speak clearly in English. Press Stop when you finish.");
+    };
+    speechRecognition.onresult = event => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const part = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalTranscript += part + " ";
+        else interim += part;
+      }
+      $("heardText").textContent = (finalTranscript + interim).trim();
+    };
+    speechRecognition.onerror = event => {
+      const messages = {
+        "not-allowed": "Microphone permission was blocked. Click the lock/tune icon beside the address bar, set Microphone to Allow, then reload the page.",
+        "service-not-allowed": "The browser speech-recognition service is unavailable or blocked. Try Chrome and check network access.",
+        "no-speech": "No speech detected. Check the microphone and try speaking a little louder.",
+        "audio-capture": "No microphone was detected. Connect or select a working microphone.",
+        "network": "Speech recognition network error. Check your internet connection and try again."
+      };
+      assessmentStatus(messages[event.error] || ("Speech recognition error: " + event.error));
+    };
+    speechRecognition.onend = () => {
+      stopAssessmentUI();
+      if (finalTranscript.trim()) {
+        renderAssessmentResult(finalTranscript);
+        assessmentStatus("Recognition finished. Review your result below.");
+      } else if (recognitionActive === false) {
+        assessmentStatus("Recognition stopped. No final speech transcript was received; please try again.");
+      }
+    };
+    speechRecognition.start();
+  } catch (error) {
+    stopAssessmentUI();
+    assessmentStatus("Could not start speech recognition: " + (error.message || error));
+  }
+});
+$("stopAssessment").addEventListener("click", () => {
+  if (speechRecognition && recognitionActive) {
+    assessmentStatus("Stopping…");
+    speechRecognition.stop();
+  } else {
+    stopAssessmentUI();
+  }
+});
+// --- End speaking assessment controls ---
+
 speechSynthesis.onvoiceschanged=populate;populate();setTimeout(populate,600);load(0);
 </script></body></html>
