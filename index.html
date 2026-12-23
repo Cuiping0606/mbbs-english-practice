@@ -77,7 +77,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>nav(b.dataset.p
 function populate(){voices=speechSynthesis.getVoices();let uk=voices.filter(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'));let s=$('voice'),old=s.value;s.innerHTML='';if(!uk.length){s.add(new Option('No en-GB voice installed',''));return}uk.forEach(v=>s.add(new Option(v.name+' · '+v.lang,v.name)));if(old)s.value=old}
 function voice(){return voices.find(v=>v.name===$('voice').value)||voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'))||null}
 function load(i){speechSynthesis.cancel();queue=false;idx=i;cur=0;blocks=lessons[i].blocks;$('title').textContent=lessons[i].title;$('meta').textContent=lessons[i].meta;let root=$('content');root.innerHTML='';blocks.forEach((b,j)=>{let d=document.createElement('div');d.className='block';d.id='b'+j;if(b.type==='heading'){let h=document.createElement('h3');h.textContent=b.text;d.appendChild(h)}else{let p=document.createElement('p');p.textContent=b.text;d.appendChild(p)}let bt=document.createElement('button');bt.textContent='▶';bt.onclick=()=>play(j);d.appendChild(bt);root.appendChild(d)});setCur(0);$('status').textContent='Ready'}
-function setCur(i){cur=Math.max(0,Math.min(i,blocks.length-1));document.querySelectorAll('.block').forEach((e,j)=>e.classList.toggle('active',j===cur));$('pos').textContent=`Paragraph ${cur+1}/${blocks.length}`;$('bar').style.width=((cur+1)/blocks.length*100)+'%';$('b'+cur)?.scrollIntoView({block:'nearest',behavior:'smooth'})}
+function syncAssessmentTarget(i){const target=$('assessmentTarget');if(!target||!blocks.length)return;let j=Math.max(0,Math.min(i,blocks.length-1));if(blocks[j]?.type!=='text'){const next=blocks.findIndex((b,k)=>k>=j&&b.type==='text');if(next<0)return;j=next;}target.value=blocks[j].text;$('assessmentStatus').textContent='Current lecture paragraph loaded automatically. You can start speaking now.';}
+function setCur(i){cur=Math.max(0,Math.min(i,blocks.length-1));document.querySelectorAll('.block').forEach((e,j)=>e.classList.toggle('active',j===cur));$('pos').textContent=`Paragraph ${cur+1}/${blocks.length}`;$('bar').style.width=((cur+1)/blocks.length*100)+'%';$('b'+cur)?.scrollIntoView({block:'nearest',behavior:'smooth'});syncAssessmentTarget(cur)}
 function utter(text){let u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.rate=Number($('rate').value);if(voice())u.voice=voice();return u}
 function play(i){speechSynthesis.cancel();queue=false;setCur(i);let b=blocks[i];if(b.type==='heading'){let n=blocks.findIndex((x,j)=>j>i&&x.type==='text');if(n>=0)play(n);return}let u=utter(b.text);u.onstart=()=>$('status').textContent='Speaking…';u.onend=()=>$('status').textContent='Paragraph finished';speechSynthesis.speak(u)}
 function nextQueue(){if(!queue)return;if(cur>=blocks.length){queue=false;$('status').textContent='Lesson completed';return}let b=blocks[cur];if(b.type==='heading'){cur++;nextQueue();return}setCur(cur);let u=utter(b.text);u.onstart=()=>$('status').textContent=`Reading paragraph ${cur+1}/${blocks.length}`;u.onend=()=>{cur++;nextQueue()};u.onerror=()=>{queue=false;$('status').textContent='Playback interrupted'};speechSynthesis.speak(u)}
@@ -188,12 +189,11 @@ function stopAssessmentUI() {
   $("stopAssessment").disabled = true;
 }
 $("useCurrent").addEventListener("click", () => {
-  const b = blocks[cur];
-  if (!b) {
-    assessmentStatus("Please select a lecture paragraph first.");
+  if (!blocks.length) {
+    assessmentStatus("Please load a lecture first.");
     return;
   }
-  $("assessmentTarget").value = b.text;
+  syncAssessmentTarget(cur);
   assessmentStatus("Current lecture paragraph loaded. Press Start speaking when ready.");
 });
 $("clearAssessment").addEventListener("click", () => {
