@@ -206,7 +206,7 @@ $("clearAssessment").addEventListener("click", () => {
   $("assessmentResults").classList.add("hidden");
   assessmentStatus("Results cleared. Choose a passage and start again.");
 });
-$("startAssessment").addEventListener("click", () => {
+function startSpeechAssessment() {
   const target = $("assessmentTarget").value.trim();
   if (!target) {
     assessmentStatus("First choose a lecture paragraph or paste the text you want to practise.");
@@ -215,15 +215,15 @@ $("startAssessment").addEventListener("click", () => {
   }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
-    assessmentStatus("Speech recognition is not supported by this browser. Please use the latest Google Chrome on this HTTPS page.");
+    assessmentStatus("This browser does not provide speech recognition. Please try the latest Google Chrome or Microsoft Edge.");
     return;
   }
   if (!window.isSecureContext) {
-    assessmentStatus("Microphone speech recognition requires a secure HTTPS page. Please open the GitHub Pages HTTPS address.");
+    assessmentStatus("Microphone speech recognition requires HTTPS. Open this page using the GitHub Pages HTTPS address.");
     return;
   }
   try {
-    if (speechRecognition && recognitionActive) speechRecognition.stop();
+    if (speechRecognition && recognitionActive) speechRecognition.abort();
     speechRecognition = new Recognition();
     speechRecognition.lang = $("assessmentLocale").value || "en-GB";
     speechRecognition.continuous = true;
@@ -233,10 +233,10 @@ $("startAssessment").addEventListener("click", () => {
     $("assessmentResults").classList.add("hidden");
     $("startAssessment").disabled = true;
     $("stopAssessment").disabled = false;
-    assessmentStatus("Starting microphone… If asked, allow microphone access for this website.");
+    assessmentStatus("Button activated. Requesting microphone access…");
     speechRecognition.onstart = () => {
       recognitionActive = true;
-      assessmentStatus("Listening… Speak clearly in English. Press Stop when you finish.");
+      assessmentStatus("Microphone connected. Listening… Please speak in English.");
     };
     speechRecognition.onresult = event => {
       let interim = "";
@@ -246,32 +246,44 @@ $("startAssessment").addEventListener("click", () => {
         else interim += part;
       }
       $("heardText").textContent = (finalTranscript + interim).trim();
+      if ((finalTranscript + interim).trim()) assessmentStatus("Speech detected. Keep speaking, or press Stop to see your result.");
     };
     speechRecognition.onerror = event => {
       const messages = {
-        "not-allowed": "Microphone permission was blocked. Click the lock/tune icon beside the address bar, set Microphone to Allow, then reload the page.",
-        "service-not-allowed": "The browser speech-recognition service is unavailable or blocked. Try Chrome and check network access.",
-        "no-speech": "No speech detected. Check the microphone and try speaking a little louder.",
-        "audio-capture": "No microphone was detected. Connect or select a working microphone.",
-        "network": "Speech recognition network error. Check your internet connection and try again."
+        "not-allowed": "Microphone permission denied. Click the icon beside the address bar → Site settings → Microphone → Allow, then reload.",
+        "service-not-allowed": "The browser speech service is blocked. Try Chrome/Edge and check network or VPN restrictions.",
+        "no-speech": "No speech detected. Check the selected microphone and speak a little louder.",
+        "audio-capture": "No microphone was detected. Connect a microphone or select the correct input in Windows sound settings.",
+        "network": "Speech recognition network error. Check internet access; Chrome speech recognition may need access to Google's speech service.",
+        "aborted": "Speech recognition was interrupted. Press Start speaking to try again."
       };
       assessmentStatus(messages[event.error] || ("Speech recognition error: " + event.error));
+      recognitionActive = false;
+      $("startAssessment").disabled = false;
+      $("stopAssessment").disabled = true;
     };
     speechRecognition.onend = () => {
-      stopAssessmentUI();
-      if (finalTranscript.trim()) {
+      const hadTranscript = !!finalTranscript.trim();
+      recognitionActive = false;
+      $("startAssessment").disabled = false;
+      $("stopAssessment").disabled = true;
+      if (hadTranscript) {
         renderAssessmentResult(finalTranscript);
         assessmentStatus("Recognition finished. Review your result below.");
-      } else if (recognitionActive === false) {
-        assessmentStatus("Recognition stopped. No final speech transcript was received; please try again.");
+      } else if ($("assessmentStatus").textContent.startsWith("Button activated") || $("assessmentStatus").textContent.startsWith("Microphone connected")) {
+        assessmentStatus("Recognition ended without capturing speech. Check microphone permissions and try again.");
       }
     };
     speechRecognition.start();
   } catch (error) {
-    stopAssessmentUI();
+    recognitionActive = false;
+    $("startAssessment").disabled = false;
+    $("stopAssessment").disabled = true;
     assessmentStatus("Could not start speech recognition: " + (error.message || error));
   }
-});
+}
+$("startAssessment").type = "button";
+$("startAssessment").onclick = startSpeechAssessment;
 $("stopAssessment").addEventListener("click", () => {
   if (speechRecognition && recognitionActive) {
     assessmentStatus("Stopping…");
