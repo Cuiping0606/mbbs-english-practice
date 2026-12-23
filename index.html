@@ -32,7 +32,7 @@ body{margin:0;background:#f5f7fb;color:#243247;font:16px/1.6 Arial}header{backgr
 <section id="reader" class="page"><div class="panel"><h2 id="title"></h2><p id="meta" class="small"></p>
 <label class="small">British voice <select id="voice"><option>Loading voices…</option></select></label><label class="small">Speed <select id="rate"><option value=".75">0.75×</option><option value=".85">0.85×</option><option selected value="1">1×</option><option value="1.1">1.1×</option></select></label>
 <p><button class="primary" id="all">▶ Play full lesson</button><button id="one">Play this paragraph</button><button id="pause">Pause</button><button id="resume">Resume</button><button id="stop">Stop</button></p>
-<p><button id="prev">← Previous</button><button id="next">Next →</button><span id="pos" class="small"></span></p><div class="progress"><span id="bar"></span></div><p id="status" class="small">Ready</p></div><div class="panel" id="content"></div>
+<p><button id="prev">← Previous</button><button id="next">Next →</button><span id="pos" class="small"></span></p><div class="progress"><span id="bar"></span></div><p id="status" class="small">Ready</p></div><div class="panel" id="lesson1Parts" style="display:none"><h2>Lesson 1 · Practise by section</h2><p class="small">Choose any of the nine sections to listen to the complete section or practise speaking it.</p><div id="lesson1PartButtons" class="controls" style="display:block"></div></div><div class="panel" id="content"></div>
 <div class="panel"><button onclick="load(0)">Lesson 1</button><button onclick="load(1)">Lesson 2</button><button onclick="load(2)">Lesson 3</button><p class="small">Complete 120-minute programme: three updated lessons, 40 minutes each. The lesson text follows the latest lecture script and slide sequence.</p></div></section>
 <section id="terms" class="page hidden"><div class="panel"><h2>British IPA vocabulary</h2><div id="vocab"></div></div></section>
 <section id="notebook" class="page hidden"><div class="panel">
@@ -76,7 +76,88 @@ function nav(id){speechSynthesis.cancel();document.querySelectorAll('.page').for
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>nav(b.dataset.page));
 function populate(){voices=speechSynthesis.getVoices();let uk=voices.filter(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'));let s=$('voice'),old=s.value;s.innerHTML='';if(!uk.length){s.add(new Option('No en-GB voice installed',''));return}uk.forEach(v=>s.add(new Option(v.name+' · '+v.lang,v.name)));if(old)s.value=old}
 function voice(){return voices.find(v=>v.name===$('voice').value)||voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'))||null}
-function load(i){speechSynthesis.cancel();queue=false;idx=i;cur=0;blocks=lessons[i].blocks;$('title').textContent=lessons[i].title;$('meta').textContent=lessons[i].meta;let root=$('content');root.innerHTML='';blocks.forEach((b,j)=>{let d=document.createElement('div');d.className='block';d.id='b'+j;if(b.type==='heading'){let h=document.createElement('h3');h.textContent=b.text;d.appendChild(h)}else{let p=document.createElement('p');p.textContent=b.text;d.appendChild(p)}let bt=document.createElement('button');bt.textContent='▶';bt.onclick=()=>play(j);d.appendChild(bt);root.appendChild(d)});setCur(0);$('status').textContent='Ready'}
+function load(i){speechSynthesis.cancel();queue=false;partQueueActive=false;idx=i;cur=0;blocks=lessons[i].blocks;$('title').textContent=lessons[i].title;$('meta').textContent=lessons[i].meta;let root=$('content');root.innerHTML='';blocks.forEach((b,j)=>{let d=document.createElement('div');d.className='block';d.id='b'+j;if(b.type==='heading'){let h=document.createElement('h3');h.textContent=b.text;d.appendChild(h)}else{let p=document.createElement('p');p.textContent=b.text;d.appendChild(p)}let bt=document.createElement('button');bt.textContent='▶';bt.onclick=()=>play(j);d.appendChild(bt);root.appendChild(d)});renderLesson1Parts(i);setCur(0);$('status').textContent='Ready'}
+let lesson1Parts = [];
+let partQueueActive = false;
+function renderLesson1Parts(lessonIndex) {
+  const panel = $('lesson1Parts');
+  const holder = $('lesson1PartButtons');
+  if (!panel || !holder) return;
+  panel.style.display = lessonIndex === 0 ? 'block' : 'none';
+  if (lessonIndex !== 0 || holder.dataset.ready === 'yes') return;
+  const lessonBlocks = lessons[0].blocks;
+  const starts = lessonBlocks.map((b,i)=>b.type==='heading'?i:-1).filter(i=>i>=0);
+  lesson1Parts = starts.map((start,n)=>({
+    start,
+    end: (starts[n+1] ?? lessonBlocks.length)-1,
+    title: lessonBlocks[start].text
+  }));
+  holder.innerHTML = '';
+  lesson1Parts.forEach((part,n)=>{
+    const card = document.createElement('div');
+    card.className = 'block';
+    const heading = document.createElement('h3');
+    heading.textContent = part.title;
+    const listen = document.createElement('button');
+    listen.className = 'primary';
+    listen.type = 'button';
+    listen.textContent = '▶ Listen to this part';
+    listen.addEventListener('click',()=>listenLesson1Part(n));
+    const speak = document.createElement('button');
+    speak.type = 'button';
+    speak.textContent = '🎙 Practise speaking';
+    speak.addEventListener('click',()=>openLesson1Speaking(n));
+    card.append(heading,listen,speak);
+    holder.appendChild(card);
+  });
+  holder.dataset.ready = 'yes';
+}
+function listenLesson1Part(partIndex) {
+  const part = lesson1Parts[partIndex];
+  if (!part) return;
+  speechSynthesis.cancel();
+  queue = false;
+  partQueueActive = true;
+  idx = 0;
+  blocks = lessons[0].blocks;
+  const firstText = blocks.findIndex((b,i)=>i>=part.start&&i<=part.end&&b.type==='text');
+  if (firstText < 0) return;
+  setCur(firstText);
+  let cursor = firstText;
+  function speakNext() {
+    if (!partQueueActive) return;
+    while (cursor <= part.end && blocks[cursor].type !== 'text') cursor++;
+    if (cursor > part.end) {
+      partQueueActive = false;
+      $('status').textContent = 'Section finished. You can listen again or practise speaking.';
+      return;
+    }
+    const current = cursor++;
+    setCur(current);
+    const u = utter(blocks[current].text);
+    u.onstart = ()=>$('status').textContent = 'Listening practice · ' + part.title;
+    u.onend = speakNext;
+    u.onerror = ()=>{partQueueActive=false;$('status').textContent='Playback interrupted. Press Listen to this part to try again.'};
+    speechSynthesis.speak(u);
+  }
+  $('status').textContent = 'Preparing section audio…';
+  speakNext();
+}
+function openLesson1Speaking(partIndex) {
+  const part = lesson1Parts[partIndex];
+  if (!part) return;
+  speechSynthesis.cancel();
+  queue = false;
+  partQueueActive = false;
+  idx = 0;
+  blocks = lessons[0].blocks;
+  const passage = blocks.slice(part.start,part.end+1).filter(b=>b.type==='text').map(b=>b.text).join('\n\n');
+  $('assessmentTarget').value = passage;
+  $('assessmentResults').classList.add('hidden');
+  $('assessmentStatus').textContent = 'Lesson 1 · ' + part.title + ' loaded. Press Start speaking when you are ready.';
+  nav('assessment');
+}
+
 function syncAssessmentTarget(i){const target=$('assessmentTarget');if(!target||!blocks.length)return;let j=Math.max(0,Math.min(i,blocks.length-1));if(blocks[j]?.type!=='text'){const next=blocks.findIndex((b,k)=>k>=j&&b.type==='text');if(next<0)return;j=next;}target.value=blocks[j].text;$('assessmentStatus').textContent='Current lecture paragraph loaded automatically. You can start speaking now.';}
 function setCur(i){cur=Math.max(0,Math.min(i,blocks.length-1));document.querySelectorAll('.block').forEach((e,j)=>e.classList.toggle('active',j===cur));$('pos').textContent=`Paragraph ${cur+1}/${blocks.length}`;$('bar').style.width=((cur+1)/blocks.length*100)+'%';$('b'+cur)?.scrollIntoView({block:'nearest',behavior:'smooth'});syncAssessmentTarget(cur)}
 function utter(text){let u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.rate=Number($('rate').value);if(voice())u.voice=voice();return u}
