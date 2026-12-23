@@ -83,7 +83,7 @@ function utter(text){let u=new SpeechSynthesisUtterance(text);u.lang='en-GB';u.r
 function play(i){speechSynthesis.cancel();queue=false;setCur(i);let b=blocks[i];if(b.type==='heading'){let n=blocks.findIndex((x,j)=>j>i&&x.type==='text');if(n>=0)play(n);return}let u=utter(b.text);u.onstart=()=>$('status').textContent='Speaking…';u.onend=()=>$('status').textContent='Paragraph finished';speechSynthesis.speak(u)}
 function nextQueue(){if(!queue)return;if(cur>=blocks.length){queue=false;$('status').textContent='Lesson completed';return}let b=blocks[cur];if(b.type==='heading'){cur++;nextQueue();return}setCur(cur);let u=utter(b.text);u.onstart=()=>$('status').textContent=`Reading paragraph ${cur+1}/${blocks.length}`;u.onend=()=>{cur++;nextQueue()};u.onerror=()=>{queue=false;$('status').textContent='Playback interrupted'};speechSynthesis.speak(u)}
 $('all').onclick=()=>{speechSynthesis.cancel();queue=true;nextQueue()};$('one').onclick=()=>play(cur);$('pause').onclick=()=>speechSynthesis.pause();$('resume').onclick=()=>speechSynthesis.resume();$('stop').onclick=()=>{queue=false;speechSynthesis.cancel();$('status').textContent='Stopped'};$('prev').onclick=()=>play(cur-1);$('next').onclick=()=>play(cur+1);
-$('vocab').innerHTML=terms.map(([w,ipa])=>`<div style="padding:10px;border-bottom:1px solid #ddd"><b>${w}</b> <span class="ipa">${ipa}</span> <button onclick="say(${JSON.stringify(w)})">▶ Listen</button></div>`).join('');
+// Vocabulary page is rendered after notebookWords is defined.
 function say(w){speechSynthesis.cancel();let u=utter(w);u.rate=.85;speechSynthesis.speak(u)}
 
 const notebookWords = [
@@ -134,6 +134,7 @@ const notebookWords = [
 ["pelvic ultrasound","/ˈpelvɪk ˈʌltrəsaʊnd/","盆腔超声"]
 ,["pyosalpinx", "/ˌpaɪəʊsælpɪŋks/", "输卵管积脓"], ["pelvic peritonitis", "/ˈpelvɪk ˌperɪtəˈnaɪtɪs/", "盆腔腹膜炎"], ["Fitz-Hugh-Curtis syndrome", "/fɪts hjuː ˈkɜːtɪs ˈsɪndrəʊm/", "肝周围炎综合征"], ["nucleic acid amplification test", "/njuːˈkliːɪk ˈæsɪd ˌæmplɪfɪˈkeɪʃən test/", "核酸扩增检测"], ["primary syphilis", "/ˈpraɪməri ˈsɪfɪlɪs/", "一期梅毒"], ["secondary syphilis", "/ˈsekəndəri ˈsɪfɪlɪs/", "二期梅毒"], ["latent syphilis", "/ˈleɪtənt ˈsɪfɪlɪs/", "潜伏梅毒"], ["tertiary syphilis", "/ˈtɜːʃəri ˈsɪfɪlɪs/", "三期梅毒"], ["treponemal test", "/ˌtrepəˈniːməl test/", "梅毒螺旋体试验"], ["rapid plasma reagin", "/ˈræpɪd ˈplæzmə ˈriːədʒɪn/", "快速血浆反应素"], ["CD4-positive T lymphocyte", "/ˌsiː diː fɔː ˈpɒzətɪv tiː ˈlɪmfəʊsaɪt/", "CD4阳性T淋巴细胞"]
 ];
+$('vocab').innerHTML=notebookWords.map(([w,ipa,zh])=>`<div style="padding:10px;border-bottom:1px solid #ddd"><b>${w}</b> <span class="ipa">${ipa}</span><div class="small">${zh}</div> <button onclick="say(${JSON.stringify(w)})">▶ Listen</button></div>`).join('');
 const learnedWords = new Set();
 function renderNotebook(){
  const q=($("wordSearch")?.value||"").toLowerCase().trim(), filter=$("wordFilter")?.value||"all";
