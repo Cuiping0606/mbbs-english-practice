@@ -74,8 +74,11 @@ const lessons=[{"title":"Lesson 1 · Vaginitis and Cervicitis","meta":"40 minute
 const $=x=>document.getElementById(x);
 function nav(id){partQueueActive=false;speechSynthesis.cancel();document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(id).classList.remove('hidden');document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>nav(b.dataset.page));
-function populate(){voices=speechSynthesis.getVoices();let uk=voices.filter(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'));let s=$('voice'),old=s.value;s.innerHTML='';if(!uk.length){s.add(new Option('No en-GB voice installed',''));return}uk.forEach(v=>s.add(new Option(v.name+' · '+v.lang,v.name)));if(old)s.value=old}
-function voice(){return voices.find(v=>v.name===$('voice').value)||voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'))||null}
+let voices = [];
+function populate(){voices=window.speechSynthesis.getVoices();let uk=voices.filter(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'));let s=$('voice'),old=s.value;s.innerHTML='';if(!uk.length){s.add(new Option('No en-GB voice installed',''));return}uk.forEach(v=>s.add(new Option(v.name+' · '+v.lang,v.name)));if(old)s.value=old}
+function voice(){return voices.find(v=>v.name===$('voice').value)||voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith('en-gb'))||voices.find(v=>v.lang&&v.lang.toLowerCase().startsWith('en'))||null}
+window.speechSynthesis.onvoiceschanged=populate;
+populate();
 function load(i){speechSynthesis.cancel();queue=false;partQueueActive=false;idx=i;cur=0;blocks=lessons[i].blocks;$('title').textContent=lessons[i].title;$('meta').textContent=lessons[i].meta;let root=$('content');root.innerHTML='';blocks.forEach((b,j)=>{let d=document.createElement('div');d.className='block';d.id='b'+j;if(b.type==='heading'){let h=document.createElement('h3');h.textContent=b.text;d.appendChild(h)}else{let p=document.createElement('p');p.textContent=b.text;d.appendChild(p)}let bt=document.createElement('button');bt.textContent='▶';bt.onclick=()=>play(j);d.appendChild(bt);root.appendChild(d)});renderLesson1Parts(i);setCur(0);$('status').textContent='Ready'}
 let lesson1Parts = [];
 let partQueueActive = false;
@@ -102,18 +105,37 @@ function renderLesson1Parts(lessonIndex) {
 }
 function listenLesson1Part(partIndex) {
   const part=lesson1Parts[partIndex]; if(!part)return;
-  speechSynthesis.cancel(); queue=false; partQueueActive=true; idx=activePartLesson; blocks=lessons[activePartLesson].blocks;
-  let cursor=blocks.findIndex((b,i)=>i>=part.start&&i<=part.end&&b.type==='text'); if(cursor<0)return;
-  function speakNext(){
+  queue=false; partQueueActive=true; idx=activePartLesson; blocks=lessons[activePartLesson].blocks;
+  let cursor=blocks.findIndex((b,i)=>i>=part.start&&i<=part.end&&b.type==='text');
+  if(cursor<0){partQueueActive=false;$('status').textContent='No readable text was found in this section.';return;}
+  $('status').textContent='Preparing British English audio…';
+  speechSynthesis.cancel();
+  // Chrome may discard speech queued immediately after cancel(); wait briefly before starting.
+  window.setTimeout(function(){
     if(!partQueueActive)return;
-    while(cursor<=part.end&&blocks[cursor].type!=='text')cursor++;
-    if(cursor>part.end){partQueueActive=false;$('status').textContent='Section finished. You can listen again or practise speaking.';return;}
-    const current=cursor++;setCur(current);const u=utter(blocks[current].text);
-    u.onstart=()=>$('status').textContent='Listening practice · Part '+(partIndex+1);
-    u.onend=speakNext;u.onerror=()=>{partQueueActive=false;$('status').textContent='Playback interrupted. Press Listen to this part to try again.';};
-    speechSynthesis.speak(u);
-  }
-  $('status').textContent='Preparing section audio…';speakNext();
+    function speakNext(){
+      if(!partQueueActive)return;
+      while(cursor<=part.end&&blocks[cursor].type!=='text')cursor++;
+      if(cursor>part.end){partQueueActive=false;$('status').textContent='Section finished. You can listen again or practise speaking it.';return;}
+      const current=cursor++;setCur(current);
+      const u=utter(blocks[current].text);
+      u.onstart=()=>$('status').textContent='Playing Part '+(partIndex+1)+' · Paragraph '+(current+1);
+      u.onend=()=>{if(partQueueActive)window.setTimeout(speakNext,80);};
+      u.onerror=(event)=>{
+        partQueueActive=false;
+        $('status').textContent='Audio could not start ('+(event.error||'speech error')+'). Check your browser sound and voice settings, then try again.';
+      };
+      speechSynthesis.speak(u);
+      // Some browser/OS combinations silently drop the first utterance after cancel().
+      window.setTimeout(()=>{
+        if(partQueueActive && !speechSynthesis.speaking && !speechSynthesis.pending){
+          try{speechSynthesis.speak(utter(blocks[current].text));}
+          catch(error){partQueueActive=false;$('status').textContent='Audio playback is unavailable: '+error.message;}
+        }
+      },900);
+    }
+    speakNext();
+  },180);
 }
 function openLesson1Speaking(partIndex) {
   const part=lesson1Parts[partIndex];if(!part)return;
