@@ -128,7 +128,7 @@ function listenLesson1Part(partIndex) {
       speechSynthesis.speak(u);
       // Some browser/OS combinations silently drop the first utterance after cancel().
       window.setTimeout(()=>{
-        if(partQueueActive && !speechSynthesis.speaking && !speechSynthesis.pending){
+        if(partQueueActive && !didStart && !speechSynthesis.speaking && !speechSynthesis.pending){
           try{speechSynthesis.speak(utter(blocks[current].text));}
           catch(error){partQueueActive=false;$('status').textContent='Audio playback is unavailable: '+error.message;}
         }
